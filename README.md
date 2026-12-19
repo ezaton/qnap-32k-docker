@@ -1,11 +1,30 @@
-# n8n for QNAP TS-431P3 (ARMv7 32KB pagesize)
+# qnap-32k-docker
 
-![n8n](https://img.shields.io/badge/n8n-2.7+-FF6D5A?logo=n8n)
+**Docker images that actually run on QNAP's 32-bit ARM NAS** — the TS-x31P /
+TS-x31X / TS-x31KX / TS-x31XU / TS-x31XeU / TS-x35 models whose kernels use
+**32 KB memory pages**, where most published armv7 containers die on startup
+with segmentation faults.
+
 ![Docker](https://img.shields.io/badge/Docker-ARMv7-2496ED?logo=docker)
-![QNAP](https://img.shields.io/badge/QNAP-TS--431P3-00A3E0)
-![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)
+![QNAP](https://img.shields.io/badge/QNAP-32--bit%20ARM-00A3E0)
+![License](https://img.shields.io/badge/License-GPL--2.0-blue.svg)
 
-Custom **n8n** Docker image compiled specifically for QNAP NAS devices with **Alpine AL314 (ARMv7)** processors that use **32KB memory pages**.
+## 🎯 Purpose
+
+QNAP moved these devices to a **32 KB kernel page size** — their own FAQ:
+["Why do the installed third-party containers not run successfully on specific
+32-bit ARM devices?"](https://www.qnap.com/en/how-to/faq/article/why-do-the-installed-third-party-containers-not-run-successfully-on-specific-32-bit-arm-devices)
+documents that the change "could limit the container's access to memory" and
+causes third-party containers to crash. Almost every published armv7 image is
+linked for standard 4 KB pages, so on these NAS containers segfault instantly —
+often with **error 139 and no logs at all**.
+
+This repository collects **verified, rebuildable images** for those devices,
+plus the measurement work that establishes which base OSes can work at all:
+
+- ✅ **NextCloud 35 + MariaDB 10.6 on Ubuntu 22.04 jammy** — the recommended, actively maintained stack, with automated weekly security rebuilds
+- 🧊 **n8n** and **MariaDB 11.4** on Alpine 3.17 — frozen legacy variants (Alpine 3.17 is EOL)
+- 🔜 more apps to come — the same method (measure the base, fix the alignment, automate rebuilds) applies to every addition
 
 ## 🎯 Problem Solved
 
@@ -16,14 +35,24 @@ Official n8n images (and many other services) crash on ARMv7 processors with 32K
 - Bus error
 - n8n exits immediately after starting
 
-**Solution:** This image recompiles all native modules with the `-Wl,-z,max-page-size=32768` flag.
+**Solution:** images in this repo are built or relinked so every ELF segment
+satisfies the 32 KB kernel's alignment rule (see [Under the hood](#-under-the-hood--why-most-images-fail-here) below).
 
-QNAP officially acknowledges the issue — see their FAQ
-["Why do the installed third-party containers not run successfully on specific
-32-bit ARM devices?"](https://www.qnap.com/en/how-to/faq/article/why-do-the-installed-third-party-containers-not-run-successfully-on-specific-32-bit-arm-devices):
-QNAP changed the system page size from 4K to **32K** on the TS-x31P / TS-x31X /
-TS-x31KX / TS-x31XU / TS-x31XeU / TS-x35 series, which "could limit the
-container's access to memory" and causes container segmentation faults.
+## 📦 What's in this repo
+
+| Directory | Docker Hub image | Base | Status |
+|-----------|-----------------|------|--------|
+| `nextcloud-ubuntu/` | `etzion/nextcloud-ubuntu-armv7` — NextCloud 35.0.3 + PHP 8.3-FPM + nginx | ubuntu:22.04 | ✅ **Recommended** — actively maintained |
+| `mariadb-ubuntu/` | `etzion/mariadb-ubuntu-armv7` — MariaDB 10.6 | ubuntu:22.04 | ✅ **Recommended** — actively maintained |
+| `nextcloud/` | `etzion/nextcloud-armv7` (+ `nextcloud-base-armv7`) — NextCloud on Alpine 3.17 | alpine:3.17 (pinned) | 🧊 Frozen — Alpine 3.17 is EOL |
+| `mariadb/` | `etzion/mariadb-armv7` — MariaDB 11.4 | alpine:3.17 | 🧊 Frozen |
+| root `Dockerfile` | `etzion/n8n-armv7` — n8n, native modules recompiled for 32K | node:20-bookworm | 🧊 Legacy (inherited from the upstream fork; base bumped after bullseye EOL) |
+
+Deployment guides: [`nextcloud/qnap-deploy.md`](nextcloud/qnap-deploy.md)
+(QNAP Container Station / compose) and
+[`nextcloud-ubuntu/docker-compose.yml`](nextcloud-ubuntu/docker-compose.yml)
+(NextCloud + MariaDB stack). The n8n quick start below documents the legacy
+`etzion/n8n-armv7` image.
 
 ## 📋 Compatible Hardware
 
@@ -32,7 +61,7 @@ container's access to memory" and causes container segmentation faults.
 | **CPU** | Alpine AL314 Quad-core ARM Cortex-A15 @ 1.70GHz |
 | **Architecture** | ARMv7 (32-bit) with 32KB pagesize |
 | **RAM** | 4GB minimum |
-| **Tested Models** | QNAP TS-431P3 |
+| **Tested Models** | QNAP TS-231P3 (NextCloud stack, kernel 4.2.8), TS-431P3 (n8n) |
 | **Firmware** | QTS 5.2.5+ |
 
 ## 🚀 Quick Start
@@ -209,21 +238,20 @@ services:
           memory: 512M
 ```
 
-## 🐳 NextCloud on Ubuntu 22.04 jammy (recommended for new deployments)
+## 🐳 NextCloud on Ubuntu 22.04 jammy (recommended)
 
 The Alpine-3.17-based NextCloud/MariaDB images work on these NAS, but Alpine
-3.17 is EOL. The **`ubuntu_jammy`** branch adds Ubuntu 22.04 (jammy)-based
-images — the recommended base going forward:
+3.17 is EOL. The jammy-based images — in `nextcloud-ubuntu/` and
+`mariadb-ubuntu/`, now on `main` — are the recommended stack:
 
 - ubuntu:22.04 was measured exhaustively for the 32 KB-page kernel constraint:
   732 base-image ELFs and 218/218 packages across the MariaDB 10.6 + PHP 8.3 +
-  nginx + gosu closures are 64 KB-aligned (0 broken). (Debian trixie was
-  measured and REJECTED: its base image itself ships broken ELFs and 23/196
-  closure packages are 4 KB-aligned.)
+  nginx closures are 64 KB-aligned (0 broken). (Debian trixie was measured and
+  REJECTED — see [Under the hood](#-under-the-hood--why-most-images-fail-here).)
 - Security updates until **April 2027** (Ubuntu Pro ESM until April 2032,
   free for <= 5 machines).
 - MariaDB 10.6, nginx 1.18 and PHP 8.3 (ondrej PPA) are prebuilt armhf
-  packages → images build in minutes (no QEMU compilation), and a weekly CI
+  packages → images build in minutes (no QEMU compilation), and the weekly CI
   rebuild picks up apt security updates automatically.
 
 | Image | Base | Contents |
@@ -233,11 +261,57 @@ images — the recommended base going forward:
 
 Details, compose example and build scripts: [`nextcloud-ubuntu/`](nextcloud-ubuntu/).
 CI: `.github/workflows/build-nextcloud-ubuntu.yml` and
-`.github/workflows/build-mariadb-ubuntu.yml` (independent pipelines, each with
-a weekly security rebuild) and
-`.github/workflows/check-updates-ubuntu.yml` (NextCloud auto version bump).
-Note: GitHub scheduled workflows only fire from the default branch, so the
-weekly crons activate once `ubuntu_jammy` is merged to `main`.
+`.github/workflows/build-mariadb-ubuntu.yml` — two **independent** pipelines
+(path-filtered pushes, manual dispatch, staggered weekly crons Monday
+04:37 / 04:53 UTC), each with its own security rebuild — plus
+`.github/workflows/check-updates-ubuntu.yml` (NextCloud auto version bump,
+Monday 05:51 UTC). The crons fire from `main`, the default branch.
+
+## 🔬 Under the hood — why most images fail here
+
+### The 32 KB page rule
+
+QNAP's kernel on these models uses 32 KB pages. It can only map an ELF segment
+when `(p_offset − p_vaddr) % 32768 == 0`; when that fails, glibc prints
+`ELF load command address/offset not page-aligned` and the process dies with
+SIGSEGV (**error 139**) — often before a single log line is written. Binaries
+linked with 64 KB alignment (the armv7 default on Alpine ≤ 3.17, or anything
+relinked with `-Wl,-z,max-page-size=32768/65536`) satisfy the rule; 4 KB-linked
+binaries mostly don't.
+
+### Base-OS selection — measured, not guessed
+
+Every candidate base image **and its full dependency closure** was scanned ELF
+by ELF on the NAS:
+
+| Base | Verdict |
+|------|---------|
+| Alpine ≤ 3.17 | ✅ works (64 KB-aligned) — but EOL → frozen legacy variants |
+| Alpine ≥ 3.18 | ❌ segfaults instantly |
+| Debian bookworm / trixie | ❌ rejected — trixie's base image itself ships 6 broken ELFs (`find`, `xargs`, `libacl.so.1`, `libbsd`, `libdb-5.3`, `libgmp`); 23/196 packages in the NextCloud/MariaDB closure are broken, incl. fatal ones (`libacl1` → php-fpm, `libargon2-1` → php, `libaio1t64` → mariadbd); no fixed versions in trixie-updates/security |
+| Ubuntu 24.04 | ❌ 4 KB-linked → crashes |
+| **Ubuntu 22.04 jammy** | ✅ **selected** — 732 base ELFs, 0 broken; 218/218 closure packages clean; frozen toolchain = predictable; security updates to 04/2027 (ESM to 04/2032) |
+
+### Pitfalls hit and fixed along the way
+
+| Problem | Fix |
+|---------|-----|
+| Go binaries (gosu) panic on this kernel: `unaligned 64-bit atomic operation` | replaced gosu with **setpriv** (C, util-linux) in the entrypoint |
+| nginx infinite rewrite loop → HTTP 500 storm / "missing objects" (theme CSS is a PHP route, not a file) | declare the PHP location block **before** the static-asset regex blocks — exactly as the official nextcloud/docker nginx.conf warns |
+| Upload limit 2048M overflows `PHP_INT_MAX` on 32-bit PHP | capped `upload_max_filesize`/`post_max_size` at **1024M** |
+| `config.php` lost when the container is recreated | persisted via a compose **config volume** + install guard in the entrypoint |
+| `https` PPA source silently skipped (certificate hostname mismatch) | bundled the ondrej PPA keyring + `http://` source |
+
+### How updates arrive (CI)
+
+- Two independent pipelines — `build-nextcloud-ubuntu.yml` /
+  `build-mariadb-ubuntu.yml`: path-filtered pushes, manual dispatch, and
+  staggered weekly crons run with `--pull` + `CACHEBUST`, so apt security
+  updates flow into the images automatically, with no version pins to maintain.
+- `check-updates-ubuntu.yml`: weekly NextCloud version bump within the same
+  major version, committed to the Dockerfile.
+- The entrypoint runs `occ upgrade` on container start whenever the image ships
+  newer NextCloud code than the installed instance.
 
 ## 🛠️ Build from Source
 
@@ -446,24 +520,30 @@ docker logs -f n8n
 
 ## 📚 References
 
+- [QNAP FAQ — third-party containers on 32-bit ARM devices](https://www.qnap.com/en/how-to/faq/article/why-do-the-installed-third-party-containers-not-run-successfully-on-specific-32-bit-arm-devices)
+- [laroy-sh/qnap-32k-containers](https://github.com/laroy-sh/qnap-32k-containers) — community 32K-compatibility table (verified on QTS 5.2.9 / kernel 4.2.8)
+- [NextCloud Docker reference](https://github.com/nextcloud/docker)
 - [Official n8n Documentation](https://docs.n8n.io/)
 - [n8n on GitHub](https://github.com/n8n-io/n8n)
 - [QNAP Forum](https://forum.qnap.com/)
-- [Docker Hub Repository](https://hub.docker.com/r/etzion/n8n-armv7)
+- Docker Hub: [etzion/nextcloud-ubuntu-armv7](https://hub.docker.com/r/etzion/nextcloud-ubuntu-armv7), [etzion/mariadb-ubuntu-armv7](https://hub.docker.com/r/etzion/mariadb-ubuntu-armv7), [etzion/n8n-armv7](https://hub.docker.com/r/etzion/n8n-armv7)
 
 ## 📄 License
 
-Apache 2.0 - Based on [official n8n](https://github.com/n8n-io/n8n) (Fair-code - Sustainable Use License)
+**GPL-2.0** (see [LICENSE](LICENSE)). Bundled software keeps its own licenses:
+n8n (Sustainable Use License / fair-code), NextCloud (AGPL), MariaDB (GPL),
+PHP/nginx (various open-source licenses). The n8n variant derives from
+[javiocu/n8n-qnap-armv7](https://github.com/javiocu/n8n-qnap-armv7) (MIT).
 
 ## 🙏 Credits
 
-Developed to solve specific issues with QNAP TS-431P3 running Alpine AL314 (ARMv7 32KB pagesize).
+The n8n variant is based on [javiocu/n8n-qnap-armv7](https://github.com/javiocu/n8n-qnap-armv7).
+The jammy NextCloud/MariaDB stack, the base-OS measurements and the CI
+pipelines are our own work.
 
 **Tested on:**
-- QNAP TS-431P3
-- QTS 5.2.5.3145
-- Alpine AL314 CPU (ARMv7 32-bit)
-- 4GB RAM
+- QNAP TS-231P3 — Cortex-A15 (ARMv7 32-bit), kernel 4.2.8, QTS 5.x — running NextCloud 35.0.3 + MariaDB 10.6 (jammy images) in production
+- QNAP TS-431P3 — Alpine AL314 (ARMv7 32-bit), QTS 5.2.5.3145, 4GB RAM — n8n variant
 
 ---
 
@@ -471,8 +551,8 @@ Developed to solve specific issues with QNAP TS-431P3 running Alpine AL314 (ARMv
 
 💬 **Having issues?** Open an issue with detailed logs and system info.
 
-🔗 **Docker Hub:** [etzion/n8n-armv7](https://hub.docker.com/r/etzion/n8n-armv7)
+🔗 **Docker Hub:** [etzion/nextcloud-ubuntu-armv7](https://hub.docker.com/r/etzion/nextcloud-ubuntu-armv7) · [etzion/mariadb-ubuntu-armv7](https://hub.docker.com/r/etzion/mariadb-ubuntu-armv7) · [etzion/n8n-armv7](https://hub.docker.com/r/etzion/n8n-armv7)
 
 ---
 
-**Made with ❤️ for QNAP users who want privacy-focused automation on their NAS without fucking 32k problems**
+**Made with ❤️ for QNAP users who want privacy-focused services on their NAS — without the 32K page-size headaches**
