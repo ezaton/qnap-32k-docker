@@ -18,6 +18,13 @@ Official n8n images (and many other services) crash on ARMv7 processors with 32K
 
 **Solution:** This image recompiles all native modules with the `-Wl,-z,max-page-size=32768` flag.
 
+QNAP officially acknowledges the issue — see their FAQ
+["Why do the installed third-party containers not run successfully on specific
+32-bit ARM devices?"](https://www.qnap.com/en/how-to/faq/article/why-do-the-installed-third-party-containers-not-run-successfully-on-specific-32-bit-arm-devices):
+QNAP changed the system page size from 4K to **32K** on the TS-x31P / TS-x31X /
+TS-x31KX / TS-x31XU / TS-x31XeU / TS-x35 series, which "could limit the
+container's access to memory" and causes container segmentation faults.
+
 ## 📋 Compatible Hardware
 
 | Component | Specification |
@@ -43,7 +50,7 @@ chown -R 1000:1000 /share/Container/n8ndata
 # Download docker-compose.yml
 cd /share/Container
 mkdir n8n-docker && cd n8n-docker
-wget https://raw.githubusercontent.com/ezaton/n8n-qnap-armv7/main/docker-compose.yml
+wget https://raw.githubusercontent.com/ezaton/qnap-32k-docker/main/docker-compose.yml
 
 # Edit WEBHOOK_URL with your IP
 nano docker-compose.yml
@@ -250,8 +257,8 @@ docker buildx inspect --bootstrap
 
 ```bash
 # Clone repository
-git clone https://github.com/ezaton/n8n-qnap-armv7.git
-cd n8n-qnap-armv7
+git clone https://github.com/ezaton/qnap-32k-docker.git
+cd qnap-32k-docker
 
 # Build (takes 15-25 minutes on i5-7500)
 docker buildx build \\
@@ -405,7 +412,7 @@ Should show `Align` value of `0x8000` (32768 in hexadecimal).
 
 ```bash
 # On your Linux Mint/Ubuntu
-cd n8n-qnap-armv7
+cd qnap-32k-docker
 git pull
 
 # Build new version

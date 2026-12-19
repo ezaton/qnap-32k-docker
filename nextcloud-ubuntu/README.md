@@ -14,6 +14,10 @@ segments are congruent mod 32 KB (`(p_offset - p_vaddr) % 32768 == 0`, the
 same check glibc makes at runtime — it prints
 `ELF load command address/offset not page-aligned` when it fails).
 
+QNAP's own FAQ confirms the 32K page-size change on these models:
+["Why do the installed third-party containers not run successfully on specific
+32-bit ARM devices?"](https://www.qnap.com/en/how-to/faq/article/why-do-the-installed-third-party-containers-not-run-successfully-on-specific-32-bit-arm-devices)
+
 Exhaustive registry scans (every ELF in every package of the full apt
 dependency closures, not a curated subset):
 
