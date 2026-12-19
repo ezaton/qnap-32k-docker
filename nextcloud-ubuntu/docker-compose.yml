@@ -14,6 +14,12 @@
 #   mkdir -p /share/CACHEDEV1_DATA/nextcloud_data /share/CACHEDEV1_DATA/nextcloud-mariadb \
 #            /share/CACHEDEV1_DATA/nextcloud_config
 #   docker compose up -d
+#
+# After the first install completes ("Nextcloud was successfully installed"),
+# verify the config volume is doing its job:
+#   ls -la /share/CACHEDEV1_DATA/nextcloud_config/    -> must show config.php
+# From then on, container recreates (compose edits, weekly image rebuilds)
+# keep the install: the entrypoint finds config.php and skips setup.
 services:
   mariadb:
     image: etzion/mariadb-ubuntu-armv7:latest   # jammy build (official mariadb has no armv7)
@@ -54,7 +60,14 @@ services:
       # --- Unattended first-run install ---
       - NEXTCLOUD_ADMIN_USER=admin
       - NEXTCLOUD_ADMIN_PASSWORD=change-me
-      - NEXTCLOUD_TRUSTED_DOMAINS=nc.home.local
+      # Comma-separated list of hostnames/IPs exactly as browsers send them:
+      # NO scheme (http://), NO path, NO port — NextCloud strips the port when
+      # matching (lib/private/Security/TrustedDomainHelper.php). Wildcards (*)
+      # are allowed; localhost is always trusted. The entrypoint applies this
+      # list on EVERY start, so editing it + recreating the container updates
+      # the trusted domains. Include every name/IP you actually browse with,
+      # or you will get the "untrusted domain" warning page.
+      - NEXTCLOUD_TRUSTED_DOMAINS=nc.home.local,192.168.1.50
     volumes:
       # User files — must persist across container recreates.
       - /share/CACHEDEV1_DATA/nextcloud_data:/var/www/nextcloud/data
