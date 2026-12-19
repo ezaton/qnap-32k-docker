@@ -65,14 +65,25 @@ official `library/mariadb` has no arm/v7 manifest), hence the custom build.
 
 ## Security rebuild mechanism (same scheme as the Alpine variant)
 
-- `.github/workflows/build-ubuntu.yml` — builds and pushes both images on
-  every push to `ubuntu_jammy`, on `workflow_dispatch`, and on a **weekly cron
+The CI is split into two independent pipelines — rebuilding one image never
+rebuilds the other:
+
+- `.github/workflows/build-nextcloud-ubuntu.yml` — builds and pushes
+  `etzion/nextcloud-ubuntu-armv7` on pushes to `ubuntu_jammy` touching
+  `nextcloud-ubuntu/**`, on `workflow_dispatch`, and on a **weekly cron
   (`37 4 * * 1`)**. Each scheduled build runs with `--pull` and
   `--build-arg CACHEBUST=$(date +%s)`, forcing the `apt-get install` layer to
-  re-resolve — so security updates for nginx/PHP/MariaDB land in the image
+  re-resolve — so security updates for nginx/PHP land in the image
   automatically, with no version pins to maintain.
+- `.github/workflows/build-mariadb-ubuntu.yml` — builds and pushes
+  `etzion/mariadb-ubuntu-armv7` on pushes to `ubuntu_jammy` touching
+  `mariadb-ubuntu/**`, on `workflow_dispatch`, and on its own staggered
+  weekly cron (`53 4 * * 1`), with the same `--pull`/CACHEBUST security
+  re-resolution for MariaDB.
 - `.github/workflows/check-updates-ubuntu.yml` — weekly NextCloud version
-  bump (same-major only) committed to `Dockerfile`, which triggers the build.
+  bump (same-major only) committed to `Dockerfile`; the bump is picked up by
+  the weekly build cron (dispatch the build workflow manually to build
+  immediately).
 - The entrypoint also runs `occ upgrade` on container start when the image
   ships newer NextCloud code than the installed instance.
 

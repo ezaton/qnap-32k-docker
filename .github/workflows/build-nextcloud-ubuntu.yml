@@ -1,0 +1,127 @@
+name: build-nextcloud-ubuntu
+
+# Build the Ubuntu 22.04 jammy armv7 NextCloud image and push it to Docker Hub:
+#   - etzion/nextcloud-ubuntu-armv7
+#
+# This pipeline is DECOUPLED from MariaDB (see build-mariadb-ubuntu.yml):
+# pushing or rebuilding NextCloud never rebuilds MariaDB, and vice versa.
+#
+# WHY ubuntu:22.04: measured exhaustively for the QNAP 32 KB-page kernel
+# constraint (732 base-image ELFs + 218/218 closure packages 64 KB-aligned,
+# 0 broken). Debian trixie was rejected: its base image itself ships broken
+# ELFs (find/xargs/libacl/...) and 23/196 closure packages are 4 KB-aligned.
+# See nextcloud-ubuntu/README.md for the full evidence.
+#
+# Triggers:
+#   - push to ubuntu_jammy touching nextcloud-ubuntu/** (paths filter:
+#     MariaDB-only pushes do NOT trigger this workflow)
+#   - workflow_dispatch (manual)
+#   - weekly schedule -> the SECURITY-UPDATE rebuild. The rebuild runs
+#     `apt-get update && apt-get install`, re-resolving the newest
+#     security-patched PHP / nginx packages from the jammy repos
+#     (+ ondrej PPA). `--pull` + a CACHEBUST build-arg force a fresh base
+#     image and package index even if a build cache were warm.
+#
+# NOTE: GitHub only fires `schedule` from the workflow on the repository's
+# DEFAULT branch. While this lives on ubuntu_jammy, use push /
+# workflow_dispatch; the weekly cron activates automatically once the branch
+# is merged to main.
+#
+# Docker Hub credentials: repository secrets DOCKER_HUB_USERNAME / DOCKER_HUB_TOKEN.
+
+on:
+  push:
+    branches: [ ubuntu_jammy ]
+    paths:
+      - 'nextcloud-ubuntu/**'
+  workflow_dispatch:
+  schedule:
+    - cron: '37 4 * * 1'   # weekly, Monday 04:37 UTC (security rebuild)
+
+permissions:
+  contents: write   # write: a failed build commits its log tail to the branch
+  packages: write   #          (diagnostics; [skip ci] prevents a loop)
+
+env:
+  REGISTRY: docker.io
+  IMAGE_OWNER: ${{ secrets.DOCKER_HUB_USERNAME }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Docker Hub credentials are configured
+        env:
+          DHU: ${{ secrets.DOCKER_HUB_USERNAME }}
+          DHT: ${{ secrets.DOCKER_HUB_TOKEN }}
+        run: |
+          if [ -z "${DHU}" ] || [ -z "${DHT}" ]; then
+            echo "::error::Docker Hub credentials are NOT configured."
+            echo "     Add the DOCKER_HUB_USERNAME and DOCKER_HUB_TOKEN"
+            echo "     repository secrets, then re-run this workflow."
+            exit 1
+          fi
+          echo "Docker Hub user is set: ${DHU}"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Create buildx builder (docker-container, qemu for arm/v7)
+        run: |
+          docker buildx inspect qnap-armv7 >/dev/null 2>&1 \
+            || docker buildx create --name qnap-armv7 --driver docker-container
+          docker buildx use qnap-armv7
+          docker buildx inspect --bootstrap
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          registry: docker.io
+          username: ${{ env.IMAGE_OWNER }}
+          password: ${{ secrets.DOCKER_HUB_TOKEN }}
+
+      - name: Extract NextCloud version
+        run: |
+          NC_VER=$(grep -m1 -oP 'NEXTCLOUD_VERSION=\K\d+(?:\.\d+)*' nextcloud-ubuntu/Dockerfile || echo 35.0.3)
+          echo "nextcloud_version=${NC_VER}" >> "$GITHUB_ENV"
+
+      - name: Build + push nextcloud-ubuntu-armv7
+        run: |
+          set -uo pipefail
+          OWNER="${IMAGE_OWNER:-}"
+          if [ -z "${OWNER}" ]; then
+            echo "::error::Docker Hub owner is not set (IMAGE_OWNER is empty)."
+            exit 1
+          fi
+          NC_VER="${nextcloud_version:-35.0.3}"
+          echo ">> Building nextcloud-ubuntu-armv7 (Ubuntu 22.04 jammy, NC ${NC_VER})"
+          set +e
+          docker buildx build \
+            --platform linux/arm/v7 \
+            --pull \
+            --progress=plain \
+            --build-arg CACHEBUST="$(date +%s)" \
+            --build-arg NEXTCLOUD_VERSION="${NC_VER}" \
+            --push \
+            -t "${OWNER}/nextcloud-ubuntu-armv7:latest" \
+            -t "${OWNER}/nextcloud-ubuntu-armv7:${NC_VER}" \
+            -t "${OWNER}/nextcloud-ubuntu-armv7:${NC_VER%%.*}" \
+            ./nextcloud-ubuntu 2>&1 | tee /tmp/nc-build.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::nextcloud-ubuntu build failed (exit $rc); committing log tail to the branch."
+            tail -n 250 /tmp/nc-build.log > ci-build-log-nextcloud.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add ci-build-log-nextcloud.txt
+            git commit -m "ci: capture failed nextcloud-ubuntu build log [skip ci]"
+            git push
+            exit 1
+          fi

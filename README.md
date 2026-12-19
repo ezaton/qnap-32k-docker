@@ -225,7 +225,9 @@ images — the recommended base going forward:
 | `etzion/mariadb-ubuntu-armv7` | ubuntu:22.04 | MariaDB 10.6 |
 
 Details, compose example and build scripts: [`nextcloud-ubuntu/`](nextcloud-ubuntu/).
-CI: `.github/workflows/build-ubuntu.yml` (weekly security rebuild) and
+CI: `.github/workflows/build-nextcloud-ubuntu.yml` and
+`.github/workflows/build-mariadb-ubuntu.yml` (independent pipelines, each with
+a weekly security rebuild) and
 `.github/workflows/check-updates-ubuntu.yml` (NextCloud auto version bump).
 Note: GitHub scheduled workflows only fire from the default branch, so the
 weekly crons activate once `ubuntu_jammy` is merged to `main`.

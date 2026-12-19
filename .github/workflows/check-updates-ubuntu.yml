@@ -5,13 +5,16 @@ name: check-updates-ubuntu
 # Weekly (or on demand): asks the GitHub API for the latest nextcloud/server
 # release. If it is a PATCH/MINOR bump within the SAME major version as the
 # currently pinned NEXTCLOUD_VERSION, it commits the bump to
-# nextcloud-ubuntu/Dockerfile — and that push triggers build-ubuntu.yml.
+# nextcloud-ubuntu/Dockerfile. The committed bump is picked up by the weekly
+# build-nextcloud-ubuntu.yml cron (a GITHUB_TOKEN-pushed commit does not
+# itself trigger workflows; to build immediately, dispatch
+# build-nextcloud-ubuntu.yml manually).
 #
 # Major-version bumps are NOT auto-applied (they may need new PHP extensions
 # or config changes); the job only reports them.
 #
-# The jammy base is never version-pinned: the weekly build-ubuntu.yml rebuild
-# re-resolves apt security updates on its own. See nextcloud-ubuntu/.
+# The jammy base is never version-pinned: the weekly build-nextcloud-ubuntu.yml
+# rebuild re-resolves apt security updates on its own. See nextcloud-ubuntu/.
 
 on:
   schedule:

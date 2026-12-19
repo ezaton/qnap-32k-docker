@@ -202,6 +202,7 @@ Notes:
 - Updating NextCloud: pull the newer image and recreate the container with the
   same data volume — the entrypoint detects the version diff and runs
   `occ upgrade` automatically on start.
-- Security updates for nginx/PHP/MariaDB arrive via the weekly CI rebuild
-  (`.github/workflows/build-ubuntu.yml`); just pull and recreate. Jammy
+- Security updates for nginx/PHP/MariaDB arrive via the weekly CI rebuilds
+  (`.github/workflows/build-nextcloud-ubuntu.yml` and
+  `.github/workflows/build-mariadb-ubuntu.yml`); just pull and recreate. Jammy
   standard security updates run until 04/2027 (Ubuntu Pro ESM to 2032).

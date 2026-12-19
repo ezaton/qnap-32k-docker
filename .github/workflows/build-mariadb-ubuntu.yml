@@ -1,23 +1,24 @@
-name: build-ubuntu
+name: build-mariadb-ubuntu
 
-# Build the Ubuntu 22.04 jammy armv7 images and push them to Docker Hub:
-#   - etzion/nextcloud-ubuntu-armv7
+# Build the Ubuntu 22.04 jammy armv7 MariaDB image and push it to Docker Hub:
 #   - etzion/mariadb-ubuntu-armv7
 #
+# This pipeline is DECOUPLED from NextCloud (see build-nextcloud-ubuntu.yml):
+# pushing or rebuilding NextCloud never rebuilds MariaDB, and vice versa.
+# MariaDB still gets its OWN weekly security rebuild (jammy repos are never
+# version-pinned), just on a staggered schedule independent of NextCloud.
+#
 # WHY ubuntu:22.04: measured exhaustively for the QNAP 32 KB-page kernel
-# constraint (732 base-image ELFs + 218/218 closure packages 64 KB-aligned,
-# 0 broken). Debian trixie was rejected: its base image itself ships broken
-# ELFs (find/xargs/libacl/...) and 23/196 closure packages are 4 KB-aligned.
-# See nextcloud-ubuntu/README.md for the full evidence.
+# constraint (0 broken ELFs across base image + dependency closure). See
+# nextcloud-ubuntu/README.md for the full evidence.
 #
 # Triggers:
-#   - push to the ubuntu_jammy branch
+#   - push to ubuntu_jammy touching mariadb-ubuntu/** (paths filter:
+#     NextCloud-only pushes do NOT trigger this workflow)
 #   - workflow_dispatch (manual)
-#   - weekly schedule -> the SECURITY-UPDATE rebuild. Each rebuild runs
-#     `apt-get update && apt-get install`, re-resolving the newest
-#     security-patched PHP / nginx / MariaDB packages from the jammy repos
-#     (+ ondrej PPA). `--pull` + a CACHEBUST build-arg force a fresh base
-#     image and package index even if a build cache were warm.
+#   - weekly schedule -> the SECURITY-UPDATE rebuild (staggered vs. the
+#     NextCloud build at 04:37 UTC). `--pull` + a CACHEBUST build-arg force
+#     a fresh base image and package index even if a build cache were warm.
 #
 # NOTE: GitHub only fires `schedule` from the workflow on the repository's
 # DEFAULT branch. While this lives on ubuntu_jammy, use push /
@@ -29,9 +30,11 @@ name: build-ubuntu
 on:
   push:
     branches: [ ubuntu_jammy ]
+    paths:
+      - 'mariadb-ubuntu/**'
   workflow_dispatch:
   schedule:
-    - cron: '37 4 * * 1'   # weekly, Monday 04:37 UTC (security rebuild)
+    - cron: '53 4 * * 1'   # weekly, Monday 04:53 UTC (security rebuild, staggered)
 
 permissions:
   contents: write   # write: a failed build commits its log tail to the branch
@@ -80,46 +83,6 @@ jobs:
           registry: docker.io
           username: ${{ env.IMAGE_OWNER }}
           password: ${{ secrets.DOCKER_HUB_TOKEN }}
-
-      - name: Extract NextCloud version
-        run: |
-          NC_VER=$(grep -m1 -oP 'NEXTCLOUD_VERSION=\K\d+(?:\.\d+)*' nextcloud-ubuntu/Dockerfile || echo 35.0.3)
-          echo "nextcloud_version=${NC_VER}" >> "$GITHUB_ENV"
-
-      - name: Build + push nextcloud-ubuntu-armv7
-        run: |
-          set -uo pipefail
-          OWNER="${IMAGE_OWNER:-}"
-          if [ -z "${OWNER}" ]; then
-            echo "::error::Docker Hub owner is not set (IMAGE_OWNER is empty)."
-            exit 1
-          fi
-          NC_VER="${nextcloud_version:-35.0.3}"
-          echo ">> Building nextcloud-ubuntu-armv7 (Ubuntu 22.04 jammy, NC ${NC_VER})"
-          set +e
-          docker buildx build \
-            --platform linux/arm/v7 \
-            --pull \
-            --progress=plain \
-            --build-arg CACHEBUST="$(date +%s)" \
-            --build-arg NEXTCLOUD_VERSION="${NC_VER}" \
-            --push \
-            -t "${OWNER}/nextcloud-ubuntu-armv7:latest" \
-            -t "${OWNER}/nextcloud-ubuntu-armv7:${NC_VER}" \
-            -t "${OWNER}/nextcloud-ubuntu-armv7:${NC_VER%%.*}" \
-            ./nextcloud-ubuntu 2>&1 | tee /tmp/nc-build.log
-          rc=${PIPESTATUS[0]}
-          set -e
-          if [ "$rc" -ne 0 ]; then
-            echo "::error::nextcloud-ubuntu build failed (exit $rc); committing log tail to the branch."
-            tail -n 250 /tmp/nc-build.log > ci-build-log-nextcloud.txt
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add ci-build-log-nextcloud.txt
-            git commit -m "ci: capture failed nextcloud-ubuntu build log [skip ci]"
-            git push
-            exit 1
-          fi
 
       - name: Build + push mariadb-ubuntu-armv7
         run: |
