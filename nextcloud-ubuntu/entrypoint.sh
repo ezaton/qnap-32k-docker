@@ -206,9 +206,16 @@ fi
 # ---- Upgrade an existing install when the image ships newer code ------------
 # (auto-bumped images land on the NAS; occ upgrade migrates the DB)
 if [ -f "${NC_ROOT}/config/config.php" ]; then
-    CODE_VER=$(sed -n "s/.*\\\$version *= *'\([0-9.]*\)'.*/\1/p" "${NC_ROOT}/version.php" | head -n1)
+    # version.php ships:  $OC_Version = array(35,0,4,3);   (4 components)
+    # occ status reports:   version: 35.0.4.3              (same 4 components)
+    # (An earlier pattern looked for a "$version = '...'" line, which does not
+    # exist in version.php — CODE_VER was always empty, so this auto-upgrade
+    # never fired. Fixed 2026-12-20.)
+    CODE_VER=$(sed -n 's/^\$OC_Version *= *array(\([0-9,]*\));/\1/p' "${NC_ROOT}/version.php" | tr ',' '.')
     INST_VER=$(nc_php occ status 2>/dev/null | awk -F': ' '/version:/ {print $2; exit}')
-    if [ -n "${CODE_VER}" ] && [ -n "${INST_VER}" ] && [ "${CODE_VER}" != "${INST_VER}" ]; then
+    if [ -z "${CODE_VER}" ]; then
+        echo "[nc-entrypoint] WARN: cannot parse \$OC_Version from version.php; upgrade check skipped" >&2
+    elif [ -n "${INST_VER}" ] && [ "${CODE_VER}" != "${INST_VER}" ]; then
         echo "[nc-entrypoint] upgrading NextCloud ${INST_VER} -> ${CODE_VER}..."
         if [ "${DB_TYPE:-sqlite}" = "mysql" ] || [ "${DB_TYPE:-sqlite}" = "mariadb" ]; then
             i=0
@@ -228,6 +235,34 @@ if [ -f "${NC_ROOT}/config/config.php" ]; then
         echo "[nc-entrypoint] upgrade step done."
     fi
 fi
+
+# ---- Background-job scheduler (Nextcloud "cron" mode) -----------------------
+# Without this, background jobs run in AJAX mode: they only trigger while
+# someone loads a page. The loop below runs cron.php every 5 minutes as
+# www-data — the same semantics as the official "cron as needed" setup:
+#   * Sequential by construction: the next run starts only after the previous
+#     one finished (php.ini caps any single run at max_execution_time=600s).
+#   * cron.php skips itself while an upgrade is pending or maintenance mode
+#     is on (core/Service/CronService.php), so startup windows are safe.
+#   * The first CLI run flips core/backgroundjobs_mode from 'ajax' to 'cron'
+#     automatically (same file) — the admin UI then reports Cron, and the
+#     'lastcron' timestamp keeps the Overview's cron check happy. Verify:
+#     occ config:app:get core backgroundjobs_mode
+#   * Successes are silent; failures are logged to /var/log/nextcloud-cron.log.
+# A sleep-loop is used instead of the cron package deliberately: no new
+# binaries to re-verify for 32 KB-page alignment, and it reuses the proven
+# setpriv-based nc_php identity drop.
+(
+    while true; do
+        sleep 300
+        if [ -f "${NC_ROOT}/config/config.php" ]; then
+            cron_out=$(nc_php -f "${NC_ROOT}/cron.php" 2>&1) || \
+                echo "[nc-cron] $(date -u '+%Y-%m-%d %H:%M:%S') cron.php failed: ${cron_out}" \
+                    >> /var/log/nextcloud-cron.log
+        fi
+    done
+) &
+echo "[nc-entrypoint] background-job cron loop started (cron.php every 5 min)"
 
 # Start php-fpm (daemonized, TCP :9000), then run nginx in the foreground.
 echo "[nc-entrypoint] starting php-fpm8.3 + nginx..."
