@@ -149,11 +149,18 @@ pm.max_spare_servers = 35
 pm.max_requests = 500
 rlimit_files = 32768
 catch_workers_output = yes
-# php-fpm starts with a cleared environment (clear_env=on is the default), so
-# getenv("PATH") returns empty and the Overview's "PHP getenv" check fails.
-# Expose a sane PATH explicitly.
+; php-fpm starts with a cleared environment (clear_env=on is the default), so
+; getenv("PATH") returns empty and the Overview's "PHP getenv" check fails.
+; Expose a sane PATH explicitly.
+; NOTE: php-fpm's config parser only accepts ';' comments — a '#' line here
+; makes FPM initialization fail ("value is NULL for a ZEND_INI_PARSER_ENTRY").
 env[PATH] = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 EOF
+
+# Build-time gate: php-fpm must be able to parse the pool config. This catches
+# comment typos, malformed entries, etc. at build time instead of at runtime
+# (the f10f7ca build shipped a '#' comment here and the container crash-looped).
+RUN php-fpm8.3 -y /etc/php/8.3/fpm/php-fpm-nc.conf -t
 
 # ---- nginx -----------------------------------------------------------------
 COPY nginx.conf /etc/nginx/nginx.conf

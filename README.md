@@ -308,6 +308,7 @@ by ELF on the NAS:
 | `https` PPA source silently skipped (certificate hostname mismatch) | bundled the ondrej PPA keyring + `http://` source |
 | Overview checks failing: `.mjs` served as octet-stream; `/ocs-provider/` 404; `.well-known/caldav` dead; data directory exposed | jammy `mime.types` has no `mjs` → `types { text/javascript mjs; }`; `location /` needs `$uri/` + an `index` directive (ocs-provider resolves via its own index.php); well-known must redirect to `/remote.php/dav/`; nginx ignores `.htaccess` → block `/data` explicitly (all four from the official nextcloud/docker nginx.conf) |
 | php-fpm clears the environment → `getenv("PATH")` empty (Overview "PHP getenv" check) | `env[PATH] = ...` in the fpm pool config |
+| php-fpm refuses to start: `value is NULL for a ZEND_INI_PARSER_ENTRY` / `syntax error, unexpected '('` | php-fpm's pool config only accepts `;` comments — a `#` line inside `php-fpm-nc.conf` kills FPM initialization; the Dockerfile now runs `php-fpm8.3 -y ... -t` at build time as a gate |
 | Overview flags missing PHP modules (apcu, gmp, imagick) | installed from the ondrej PPA (armhf builds verified) |
 
 ### How updates arrive (CI)
