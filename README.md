@@ -42,7 +42,7 @@ satisfies the 32 KB kernel's alignment rule (see [Under the hood](#-under-the-ho
 
 | Directory | Docker Hub image | Base | Status |
 |-----------|-----------------|------|--------|
-| `nextcloud-ubuntu/` | `etzion/nextcloud-ubuntu-armv7` — NextCloud 35.0.3 + PHP 8.3-FPM + nginx | ubuntu:22.04 | ✅ **Recommended** — actively maintained |
+| `nextcloud-ubuntu/` | `etzion/nextcloud-ubuntu-armv7` — NextCloud 35.x + PHP 8.3-FPM + nginx | ubuntu:22.04 | ✅ **Recommended** — actively maintained |
 | `mariadb-ubuntu/` | `etzion/mariadb-ubuntu-armv7` — MariaDB 10.6 | ubuntu:22.04 | ✅ **Recommended** — actively maintained |
 | root `Dockerfile` | `etzion/n8n-armv7` — n8n, native modules recompiled for 32K | node:20-bookworm | 🧊 Legacy (inherited from the upstream fork; base bumped after bullseye EOL) |
 
@@ -56,6 +56,12 @@ Deployment guides: [`nextcloud-ubuntu/qnap-deploy.md`](nextcloud-ubuntu/qnap-dep
 [`nextcloud-ubuntu/docker-compose.yml`](nextcloud-ubuntu/docker-compose.yml)
 (NextCloud + MariaDB stack). The n8n quick start below documents the legacy
 `etzion/n8n-armv7` image.
+
+[`scripts/occ`](scripts/occ) is a small wrapper for running NextCloud's `occ`
+admin command from the QNAP SSH shell — copy it next to your compose file
+(`chmod +x occ`) and run e.g. `./occ status`, `./occ files:scan --all`. It
+finds the running NextCloud container automatically and drops to `www-data`
+inside it. See [`qnap-deploy.md`](nextcloud-ubuntu/qnap-deploy.md) for details.
 
 ## 📋 Compatible Hardware
 
@@ -260,7 +266,7 @@ recommended stack:
 
 | Image | Base | Contents |
 |-------|------|----------|
-| `etzion/nextcloud-ubuntu-armv7` | ubuntu:22.04 | NextCloud 35.0.3 + PHP 8.3-FPM + nginx |
+| `etzion/nextcloud-ubuntu-armv7` | ubuntu:22.04 | NextCloud 35.x + PHP 8.3-FPM + nginx |
 | `etzion/mariadb-ubuntu-armv7` | ubuntu:22.04 | MariaDB 10.6 |
 
 Details, compose example and build scripts: [`nextcloud-ubuntu/`](nextcloud-ubuntu/).

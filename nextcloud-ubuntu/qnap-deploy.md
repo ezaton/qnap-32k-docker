@@ -81,16 +81,67 @@ Then point your proxy at `http://192.168.0.12:8080`.
 
 ## cron / background jobs
 
-The entrypoint runs php-fpm + nginx; background jobs default to AJAX/cron-by-visit
-which is fine for light use. To switch to real cron:
+The entrypoint starts a **background-job scheduler loop**: every 5 minutes it
+runs `cron.php` as `www-data` inside the container. Design notes:
 
-```bash
-$DC exec nc setpriv --reuid=www-data --regid=www-data --init-groups -- \
-  php8.3 occ config:system:set background_job_mode --value=cron
-```
+* **Sequential by construction** — the loop sleeps first and runs one job pass
+  at a time; a slow pass (PHP `max_execution_time=600` caps it at 10 min) just
+  delays the next one, no overlapping runs.
+* **Self-guarding** — `cron.php` itself skips when an upgrade is pending or the
+  instance is in maintenance mode (see `core/Service/CronService.php`), and the
+  loop skips entirely until `config/config.php` exists (first-run wizard).
+* **Mode flip is automatic** — Nextcloud stores the mode in *appconfig*
+  (`backgroundjobs_mode`, default `ajax`). The first CLI run of `cron.php`
+  flips it to `cron` on its own; no manual `occ config:system:set` is needed
+  (that key doesn't exist in system config anyway). Verify with:
+  ```bash
+  ./occ config:app:get core backgroundjobs_mode   # → cron
+  ./occ config:app:get core lastcron              # → unix timestamp
+  ```
+* **Failures** are appended to `/var/log/nextcloud-cron.log` inside the
+  container (`$DC exec <nc-container> cat /var/log/nextcloud-cron.log`);
+  successes are silent.
+* A cron *package* was deliberately **not** installed: it would add binaries
+  that need re-verifying for the 32 KB-page alignment gate, and the default
+  `www-data` shell is `nologin`. The sleep-loop reuses the proven `setpriv`
+  identity drop the image already uses.
 
 (Note: `gosu` is unusable on this kernel — the Go runtime panics with
 `unaligned 64-bit atomic operation` — so use `setpriv`, as the image does.)
+
+## occ from the NAS shell (scripts/occ wrapper)
+
+`scripts/occ` in this repo is a small POSIX-sh wrapper that runs NextCloud's
+`occ` admin command inside the running container — no `docker exec` ceremony:
+
+```bash
+# deploy: copy next to the compose file on the NAS
+scp scripts/occ admin@<nas>:/share/CACHEDEV1_DATA/Container/<compose-dir>/occ
+chmod +x occ
+
+cd /share/CACHEDEV1_DATA/Container/<compose-dir>
+./occ status
+./occ config:app:get core backgroundjobs_mode
+./occ config:system:get trusted_domains
+./occ files:scan --all
+./occ user:add --password-from-env alice
+```
+
+How it works:
+
+* **Container auto-detection** — finds the running container by image
+  (`nextcloud-ubuntu-armv7`), so it works whether the compose file sets
+  `container_name: nextcloud` or leaves the project-default name
+  (e.g. `n8n-docker-nextcloud-1`). Override with `NC_CONTAINER=<name>`.
+* **system-docker discovery** — uses
+  `/share/CACHEDEV1_DATA/.qpkg/container-station/bin/system-docker`, falling
+  back to `system-docker`/`docker` on `PATH`. Override with `SYSTEM_DOCKER=<path>`.
+* **Runs as `www-data`** via `setpriv` (same identity drop the entrypoint
+  uses), with the working directory set to `/var/www/nextcloud` — `occ`
+  resolves the plain filename relative to cwd, so it can be launched from any
+  directory on the NAS.
+* **TTY passthrough** — interactive commands (e.g. `user:add` prompts) get a
+  TTY when stdin/stdout are terminals; silent when piped or run from scripts.
 
 ## Troubleshooting
 

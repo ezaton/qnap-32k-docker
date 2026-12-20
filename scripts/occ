@@ -1,0 +1,68 @@
+#!/bin/sh
+# occ — run NextCloud's occ from the QNAP shell, inside the running container.
+#
+# Drop this file next to docker-compose.yml (or anywhere reachable) and run:
+#
+#     ./occ status
+#     ./occ config:system:get trusted_domains
+#     ./occ config:app:get core backgroundjobs_mode
+#     ./occ maintenance:repair
+#     ./occ user:add --password-from-env alice
+#     ./occ files:scan --all
+#
+# Arguments pass through to occ unchanged. occ runs as www-data — the same
+# identity the web server uses — via setpriv (gosu would panic on this NAS's
+# 32 KB-page kernel), from /var/www/nextcloud, so anything occ creates or
+# modifies gets the right ownership.
+#
+# Environment overrides:
+#     SYSTEM_DOCKER   path to system-docker (default: Container Station's
+#                     location; falls back to system-docker/docker on PATH)
+#     NC_CONTAINER    container name (default: auto-detect the running
+#                     container based on the nextcloud-ubuntu-armv7 image)
+set -e
+
+DC="${SYSTEM_DOCKER:-/share/CACHEDEV1_DATA/.qpkg/container-station/bin/system-docker}"
+
+if [ ! -x "$DC" ]; then
+    for cand in system-docker docker; do
+        if command -v "$cand" >/dev/null 2>&1; then
+            DC=$(command -v "$cand")
+            break
+        fi
+    done
+fi
+if [ ! -x "$DC" ]; then
+    echo "occ: system-docker not found — set SYSTEM_DOCKER=/path/to/system-docker" >&2
+    exit 1
+fi
+
+is_running() {
+    [ -n "$1" ] && [ "$("$DC" inspect -f '{{.State.Status}}' "$1" 2>/dev/null)" = "running" ]
+}
+
+C="${NC_CONTAINER:-}"
+if ! is_running "$C"; then
+    # Auto-detect: the running container built from our NextCloud image.
+    C=$("$DC" ps --format '{{.Names}} {{.Image}}' 2>/dev/null \
+        | awk '/nextcloud-ubuntu-armv7/ {print $1; exit}')
+    if ! is_running "$C"; then
+        echo "occ: no running NextCloud container found (set NC_CONTAINER=<name>)." >&2
+        echo "occ: start it first, e.g. from the compose dir:  compose up -d nextcloud" >&2
+        exit 1
+    fi
+    echo "occ: using container '$C' (auto-detected; override with NC_CONTAINER)" >&2
+fi
+
+# Pass -it only when we really have a terminal, so interactive occ commands
+# (password prompts etc.) work; piped/non-interactive use gets plain -i.
+TTY="-i"
+if [ -t 0 ] && [ -t 1 ]; then
+    TTY="-it"
+fi
+
+# occ resolves the plain name 'occ' relative to the cwd, so -w is required
+# (without it PHP says "Could not open input file: occ").
+exec "$DC" exec "$TTY" -w /var/www/nextcloud "$C" \
+    setpriv --reuid=www-data --regid=www-data --init-groups -- \
+    php8.3 occ "$@"
