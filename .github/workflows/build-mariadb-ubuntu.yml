@@ -13,23 +13,21 @@ name: build-mariadb-ubuntu
 # nextcloud-ubuntu/README.md for the full evidence.
 #
 # Triggers:
-#   - push to ubuntu_jammy touching mariadb-ubuntu/** (paths filter:
+#   - push to main touching mariadb-ubuntu/** (paths filter:
 #     NextCloud-only pushes do NOT trigger this workflow)
 #   - workflow_dispatch (manual)
 #   - weekly schedule -> the SECURITY-UPDATE rebuild (staggered vs. the
 #     NextCloud build at 04:37 UTC). `--pull` + a CACHEBUST build-arg force
 #     a fresh base image and package index even if a build cache were warm.
 #
-# NOTE: GitHub only fires `schedule` from the workflow on the repository's
-# DEFAULT branch. While this lives on ubuntu_jammy, use push /
-# workflow_dispatch; the weekly cron activates automatically once the branch
-# is merged to main.
+# NOTE: GitHub only fires `schedule` from the DEFAULT branch (main) — the
+# weekly crons are active on main.
 #
 # Docker Hub credentials: repository secrets DOCKER_HUB_USERNAME / DOCKER_HUB_TOKEN.
 
 on:
   push:
-    branches: [ ubuntu_jammy ]
+    branches: [ main ]
     paths:
       - 'mariadb-ubuntu/**'
   workflow_dispatch:

@@ -2,9 +2,10 @@
 # n8n for QNAP (ARMv7, 32KB pagesize) + MariaDB
 # Tested on TS-431P3 / QTS 5.x Container Station
 # ============================================
-# Both services use host networking (QNAP-friendly) and
-# MariaDB runs the Alpine build, since Debian/glibc
-# images may fail to load on 32KB-page kernels.
+# Both services use host networking (QNAP-friendly).
+# MariaDB uses the Ubuntu 22.04 jammy build (etzion/mariadb-ubuntu-armv7,
+# measured clean for 32KB-page kernels) — see mariadb-ubuntu/. The official
+# mariadb image has no armv7 manifest, hence the custom build.
 #
 # Deploy:
 #   mkdir -p /share/Container/n8ndata /share/Container/n8n-mariadb
@@ -13,7 +14,7 @@
 
 services:
   mariadb:
-    image: etzion/mariadb-armv7:latest
+    image: etzion/mariadb-ubuntu-armv7:latest   # jammy build (official mariadb has no armv7)
     container_name: n8n-mariadb
     restart: unless-stopped
     network_mode: host

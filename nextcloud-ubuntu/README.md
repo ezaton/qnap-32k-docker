@@ -2,9 +2,9 @@
 
 Ubuntu 22.04 (jammy)-based NextCloud + MariaDB images for QNAP NAS devices
 with ARMv7 CPUs and 32 KB kernel pages (TS-231P3 / AL314 class). This is the
-**recommended base**, replacing the Alpine 3.17 build in `../nextcloud/`
-(works but EOL/frozen) and the abandoned Debian trixie attempt on the
-`debian_trixie` branch.
+**recommended base**, replacing the former Alpine 3.17 build (removed from
+the repo — Alpine 3.17 is EOL; its images remain on Docker Hub) and the
+abandoned Debian trixie attempt.
 
 ## Why ubuntu:22.04 — and why NOT Debian trixie
 
@@ -67,20 +67,20 @@ What jammy gives us:
 There is **no existing jammy-based MariaDB armv7 image on Docker Hub** (the
 official `library/mariadb` has no arm/v7 manifest), hence the custom build.
 
-## Security rebuild mechanism (same scheme as the Alpine variant)
+## Security rebuild mechanism
 
 The CI is split into two independent pipelines — rebuilding one image never
 rebuilds the other:
 
 - `.github/workflows/build-nextcloud-ubuntu.yml` — builds and pushes
-  `etzion/nextcloud-ubuntu-armv7` on pushes to `ubuntu_jammy` touching
+  `etzion/nextcloud-ubuntu-armv7` on pushes to `main` touching
   `nextcloud-ubuntu/**`, on `workflow_dispatch`, and on a **weekly cron
   (`37 4 * * 1`)**. Each scheduled build runs with `--pull` and
   `--build-arg CACHEBUST=$(date +%s)`, forcing the `apt-get install` layer to
   re-resolve — so security updates for nginx/PHP land in the image
   automatically, with no version pins to maintain.
 - `.github/workflows/build-mariadb-ubuntu.yml` — builds and pushes
-  `etzion/mariadb-ubuntu-armv7` on pushes to `ubuntu_jammy` touching
+  `etzion/mariadb-ubuntu-armv7` on pushes to `main` touching
   `mariadb-ubuntu/**`, on `workflow_dispatch`, and on its own staggered
   weekly cron (`53 4 * * 1`), with the same `--pull`/CACHEBUST security
   re-resolution for MariaDB.
@@ -91,8 +91,8 @@ rebuilds the other:
 - The entrypoint also runs `occ upgrade` on container start when the image
   ships newer NextCloud code than the installed instance.
 
-Note: GitHub only fires `schedule` from the default branch — the weekly crons
-activate once this branch is merged to `main`.
+GitHub only fires `schedule` from the default branch (`main`) — the weekly
+crons are active on `main`.
 
 ## Quick start on the QNAP
 
@@ -133,10 +133,13 @@ nextcloud-ubuntu/
   entrypoint.sh        dash; php-fpm8.3 + nginx; unattended install / occ upgrade
   nginx.conf           :80 site, fastcgi to 127.0.0.1:9000
   docker-compose.yml   NextCloud + MariaDB deploy reference
+  qnap-deploy.md       QNAP Container Station deploy & troubleshooting
+  README.md            this file — rationale, CI, quick start
   build-and-push.sh    REG=etzion ./build-and-push.sh [NC_VERSION]
 mariadb-ubuntu/
   Dockerfile           ubuntu:22.04 + mariadb-server-10.6
   entrypoint.sh        init, db/user bootstrap, multi-auth root, exec mariadbd
+  README.md            usage, compose snippet, CI info
   build-and-push.sh    REG=etzion ./build-and-push.sh
 ```
 

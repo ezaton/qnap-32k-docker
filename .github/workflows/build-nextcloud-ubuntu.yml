@@ -13,7 +13,7 @@ name: build-nextcloud-ubuntu
 # See nextcloud-ubuntu/README.md for the full evidence.
 #
 # Triggers:
-#   - push to ubuntu_jammy touching nextcloud-ubuntu/** (paths filter:
+#   - push to main touching nextcloud-ubuntu/** (paths filter:
 #     MariaDB-only pushes do NOT trigger this workflow)
 #   - workflow_dispatch (manual)
 #   - weekly schedule -> the SECURITY-UPDATE rebuild. The rebuild runs
@@ -22,16 +22,14 @@ name: build-nextcloud-ubuntu
 #     (+ ondrej PPA). `--pull` + a CACHEBUST build-arg force a fresh base
 #     image and package index even if a build cache were warm.
 #
-# NOTE: GitHub only fires `schedule` from the workflow on the repository's
-# DEFAULT branch. While this lives on ubuntu_jammy, use push /
-# workflow_dispatch; the weekly cron activates automatically once the branch
-# is merged to main.
+# NOTE: GitHub only fires `schedule` from the DEFAULT branch (main) — the
+# weekly crons are active on main.
 #
 # Docker Hub credentials: repository secrets DOCKER_HUB_USERNAME / DOCKER_HUB_TOKEN.
 
 on:
   push:
-    branches: [ ubuntu_jammy ]
+    branches: [ main ]
     paths:
       - 'nextcloud-ubuntu/**'
   workflow_dispatch:

@@ -1,11 +1,20 @@
 name: build-armv7
 
-# Build the armv7 images for QNAP NAS (32 KB kernel page size) on every
-# push and push them to Docker Hub.
+# Build the legacy n8n armv7 image (root Dockerfile) and push it to Docker Hub:
+#   - etzion/n8n-armv7
+#
+# NOTE: this workflow used to build the Alpine-based nextcloud/mariadb images
+# too. Those directories were removed from the repo — the Ubuntu 22.04 jammy
+# replacements live in nextcloud-ubuntu/ and mariadb-ubuntu/ with their own
+# workflows (build-nextcloud-ubuntu.yml / build-mariadb-ubuntu.yml).
+# The n8n image is kept as legacy: root Dockerfile, node:20-bookworm base with
+# native modules recompiled for 32 KB pages.
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
+    paths:
+      - 'Dockerfile'
   workflow_dispatch:
 
 permissions:
@@ -31,7 +40,7 @@ jobs:
           if [ -z "${DHU}" ] || [ -z "${DHT}" ]; then
             echo "::error::Docker Hub credentials are NOT configured."
             echo "     Add the repository secrets DOCKER_HUB_USERNAME and"
-            echo "     DOCKER_HUB_TOKEN (Fork -> Settings -> Secrets and actions ->"
+            echo "     DOCKER_HUB_TOKEN (Settings -> Secrets and actions ->"
             echo "     Actions -> New repository secret), then re-run this workflow."
             exit 1
           fi
@@ -57,12 +66,7 @@ jobs:
           username: ${{ env.IMAGE_OWNER }}
           password: ${{ secrets.DOCKER_HUB_TOKEN }}
 
-      - name: Extract NextCloud version
-        run: |
-          NC_VER=$(grep -m1 -oP 'NEXTCLOUD_VERSION=\K\d+(?:\.\d+)*' nextcloud/Dockerfile || echo 35.0.3)
-          echo "nextcloud_version=${NC_VER}" >> "$GITHUB_ENV"
-
-      - name: Build + push NextCloud base armv7 (PHP + extensions + nginx)
+      - name: Build + push n8n armv7
         run: |
           set -euo pipefail
           OWNER="${IMAGE_OWNER:-}"
@@ -71,63 +75,9 @@ jobs:
             echo "::error::Set the DOCKER_HUB_USERNAME repository secret."
             exit 1
           fi
-          echo ">> Building nextcloud-base-armv7 (registry-cached; only real"
-          echo "   work when the PHP/Alpine base changes)"
-          docker buildx build \
-            --platform linux/arm/v7 \
-            --cache-from "type=registry,ref=${OWNER}/nextcloud-base-armv7:buildcache" \
-            --cache-to "type=registry,ref=${OWNER}/nextcloud-base-armv7:buildcache,mode=max" \
-            --push \
-            -f nextcloud/base/Dockerfile \
-            -t "${OWNER}/nextcloud-base-armv7:latest" \
-            ./nextcloud
-
-      - name: Build + push NextCloud armv7
-        run: |
-          set -euo pipefail
-          NC_VER="${nextcloud_version:-35.0.3}"
-          OWNER="${IMAGE_OWNER:-}"
-          if [ -z "${OWNER}" ]; then
-            echo "::error::Docker Hub owner is not set (IMAGE_OWNER is empty)."
-            exit 1
-          fi
-          echo ">> Building nextcloud-armv7 for linux/arm/v7 (NC ${NC_VER})"
-          docker buildx build \
-            --platform linux/arm/v7 \
-            --build-arg BASE_IMAGE="${OWNER}/nextcloud-base-armv7:latest" \
-            --build-arg NEXTCLOUD_VERSION="${NC_VER}" \
-            --push \
-            -t "${OWNER}/nextcloud-armv7:latest" \
-            -t "${OWNER}/nextcloud-armv7:${NC_VER}" \
-            -t "${OWNER}/nextcloud-armv7:${NC_VER%%.*}" \
-            ./nextcloud
-
-      - name: Build + push n8n armv7
-        run: |
-          set -euo pipefail
-          OWNER="${IMAGE_OWNER:-}"
-          if [ -z "${OWNER}" ]; then
-            echo "::error::Docker Hub owner is not set (IMAGE_OWNER is empty)."
-            exit 1
-          fi
           echo ">> Building n8n-armv7 for linux/arm/v7"
           docker buildx build \
             --platform linux/arm/v7 \
             --push \
             -t "${OWNER}/n8n-armv7:latest" \
             .
-
-      - name: Build + push MariaDB armv7
-        run: |
-          set -euo pipefail
-          OWNER="${IMAGE_OWNER:-}"
-          if [ -z "${OWNER}" ]; then
-            echo "::error::Docker Hub owner is not set (IMAGE_OWNER is empty)."
-            exit 1
-          fi
-          echo ">> Building mariadb-armv7 for linux/arm/v7 (Alpine base)"
-          docker buildx build \
-            --platform linux/arm/v7 \
-            --push \
-            -t "${OWNER}/mariadb-armv7:latest" \
-            ./mariadb

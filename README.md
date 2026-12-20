@@ -23,7 +23,7 @@ This repository collects **verified, rebuildable images** for those devices,
 plus the measurement work that establishes which base OSes can work at all:
 
 - ✅ **NextCloud 35 + MariaDB 10.6 on Ubuntu 22.04 jammy** — the recommended, actively maintained stack, with automated weekly security rebuilds
-- 🧊 **n8n** and **MariaDB 11.4** on Alpine 3.17 — frozen legacy variants (Alpine 3.17 is EOL)
+- 🧊 **n8n** — frozen legacy variant (inherited from the upstream fork; root `Dockerfile`)
 - 🔜 more apps to come — the same method (measure the base, fix the alignment, automate rebuilds) applies to every addition
 
 ## 🎯 Problem Solved
@@ -44,12 +44,15 @@ satisfies the 32 KB kernel's alignment rule (see [Under the hood](#-under-the-ho
 |-----------|-----------------|------|--------|
 | `nextcloud-ubuntu/` | `etzion/nextcloud-ubuntu-armv7` — NextCloud 35.0.3 + PHP 8.3-FPM + nginx | ubuntu:22.04 | ✅ **Recommended** — actively maintained |
 | `mariadb-ubuntu/` | `etzion/mariadb-ubuntu-armv7` — MariaDB 10.6 | ubuntu:22.04 | ✅ **Recommended** — actively maintained |
-| `nextcloud/` | `etzion/nextcloud-armv7` (+ `nextcloud-base-armv7`) — NextCloud on Alpine 3.17 | alpine:3.17 (pinned) | 🧊 Frozen — Alpine 3.17 is EOL |
-| `mariadb/` | `etzion/mariadb-armv7` — MariaDB 11.4 | alpine:3.17 | 🧊 Frozen |
 | root `Dockerfile` | `etzion/n8n-armv7` — n8n, native modules recompiled for 32K | node:20-bookworm | 🧊 Legacy (inherited from the upstream fork; base bumped after bullseye EOL) |
 
-Deployment guides: [`nextcloud/qnap-deploy.md`](nextcloud/qnap-deploy.md)
-(QNAP Container Station / compose) and
+> The former Alpine 3.17 directories (`nextcloud/`, `mariadb/`) were removed
+> from this repo — Alpine 3.17 is EOL. Their images (`etzion/nextcloud-armv7`,
+> `etzion/nextcloud-base-armv7`, `etzion/mariadb-armv7`) remain published on
+> Docker Hub for existing deployments, but are no longer built or maintained.
+
+Deployment guides: [`nextcloud-ubuntu/qnap-deploy.md`](nextcloud-ubuntu/qnap-deploy.md)
+(QNAP Container Station specifics & troubleshooting) and
 [`nextcloud-ubuntu/docker-compose.yml`](nextcloud-ubuntu/docker-compose.yml)
 (NextCloud + MariaDB stack). The n8n quick start below documents the legacy
 `etzion/n8n-armv7` image.
@@ -144,15 +147,15 @@ both use host networking.
 > ⚠️ **Do not use the official `mariadb` image on these NAS.** It publishes
 > no `linux/arm/v7` manifest (only amd64/arm64/ppc64le/s390x) and its
 > `-alpine` variants no longer exist — on ARMv7 it fails to pull or dies
-> instantly with **error 139 and no logs**. Use `etzion/mariadb-armv7`
-> instead: MariaDB 11.4 built from Alpine's armv7 packages (musl, loads on
-> 32 KB-page kernels). Build/push it with `mariadb/build-and-push.sh` or let
-> CI do it.
+> instantly with **error 139 and no logs**. Use `etzion/mariadb-ubuntu-armv7`
+> instead: MariaDB 10.6 on Ubuntu 22.04 jammy (measured clean for 32 KB-page
+> kernels). Build/push it with `mariadb-ubuntu/build-and-push.sh` or let the
+> CI pipeline (`build-mariadb-ubuntu.yml`) do it.
 
 ```yaml
 services:
   mariadb:
-    image: etzion/mariadb-armv7:latest
+    image: etzion/mariadb-ubuntu-armv7:latest   # jammy build (official mariadb has no armv7)
     container_name: n8n-mariadb
     restart: unless-stopped
     network_mode: host
@@ -240,9 +243,10 @@ services:
 
 ## 🐳 NextCloud on Ubuntu 22.04 jammy (recommended)
 
-The Alpine-3.17-based NextCloud/MariaDB images work on these NAS, but Alpine
-3.17 is EOL. The jammy-based images — in `nextcloud-ubuntu/` and
-`mariadb-ubuntu/`, now on `main` — are the recommended stack:
+Earlier Alpine-3.17-based NextCloud/MariaDB images worked on these NAS, but
+Alpine 3.17 is EOL and those builds were removed from the repo. The jammy-
+based images — in `nextcloud-ubuntu/` and `mariadb-ubuntu/` — are the
+recommended stack:
 
 - ubuntu:22.04 was measured exhaustively for the 32 KB-page kernel constraint:
   732 base-image ELFs and 218/218 packages across the MariaDB 10.6 + PHP 8.3 +
