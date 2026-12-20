@@ -86,7 +86,7 @@ which is fine for light use. To switch to real cron:
 
 ```bash
 $DC exec nc setpriv --reuid=www-data --regid=www-data --init-groups -- \
-  php8.3 occ systemconfig:set background_job_mode cron
+  php8.3 occ config:system:set background_job_mode --value=cron
 ```
 
 (Note: `gosu` is unusable on this kernel — the Go runtime panics with

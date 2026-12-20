@@ -91,12 +91,17 @@ RUN echo "[docker] apt update (jammy + PPA)..." \
        fi \
     && apt-cache policy php8.3-curl | head -n 3 \
     && echo "[docker] install nginx + php8.3 stack..." \
+    # apcu/gmp/imagick: recommended modules flagged by the Overview
+    # (apcu — caching; gmp — WebAuthn performance + SFTP storage; imagick —
+    # favicon generation for the theming app). All exist for armhf in the
+    # ondrej PPA (verified in its Packages index).
     && apt-get install -y --no-install-recommends \
         nginx \
         php8.3-fpm php8.3-cli php8.3-common php8.3-opcache \
         php8.3-xml php8.3-mbstring php8.3-gd php8.3-intl \
         php8.3-zip php8.3-bcmath php8.3-curl php8.3-mysql \
-        php8.3-sqlite3 php8.3-bz2 \
+        php8.3-sqlite3 php8.3-bz2 php8.3-apcu php8.3-gmp \
+        php8.3-imagick \
         bzip2 tzdata \
     && echo "[docker] php stack installed: $(php8.3 -v 2>&1 | head -n1)" \
     && rm -rf /var/lib/apt/lists/*
@@ -144,6 +149,10 @@ pm.max_spare_servers = 35
 pm.max_requests = 500
 rlimit_files = 32768
 catch_workers_output = yes
+# php-fpm starts with a cleared environment (clear_env=on is the default), so
+# getenv("PATH") returns empty and the Overview's "PHP getenv" check fails.
+# Expose a sane PATH explicitly.
+env[PATH] = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 EOF
 
 # ---- nginx -----------------------------------------------------------------

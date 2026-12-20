@@ -306,6 +306,9 @@ by ELF on the NAS:
 | Upload limit 2048M overflows `PHP_INT_MAX` on 32-bit PHP | capped `upload_max_filesize`/`post_max_size` at **1024M** |
 | `config.php` lost when the container is recreated | persisted via a compose **config volume** + install guard in the entrypoint |
 | `https` PPA source silently skipped (certificate hostname mismatch) | bundled the ondrej PPA keyring + `http://` source |
+| Overview checks failing: `.mjs` served as octet-stream; `/ocs-provider/` 404; `.well-known/caldav` dead; data directory exposed | jammy `mime.types` has no `mjs` → `types { text/javascript mjs; }`; `location /` needs `$uri/` + an `index` directive (ocs-provider resolves via its own index.php); well-known must redirect to `/remote.php/dav/`; nginx ignores `.htaccess` → block `/data` explicitly (all four from the official nextcloud/docker nginx.conf) |
+| php-fpm clears the environment → `getenv("PATH")` empty (Overview "PHP getenv" check) | `env[PATH] = ...` in the fpm pool config |
+| Overview flags missing PHP modules (apcu, gmp, imagick) | installed from the ondrej PPA (armhf builds verified) |
 
 ### How updates arrive (CI)
 
