@@ -35,7 +35,7 @@
 # =============================================================================
 FROM --platform=linux/arm/v7 ubuntu:22.04
 
-ARG NEXTCLOUD_VERSION=35.0.3
+ARG NEXTCLOUD_VERSION=35.0.4
 ARG NEXTCLOUD_URL="https://download.nextcloud.com/server/releases/nextcloud-${NEXTCLOUD_VERSION}.tar.bz2"
 ARG TZ=UTC
 ENV TZ=${TZ}
