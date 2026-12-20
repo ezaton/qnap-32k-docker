@@ -269,7 +269,8 @@ CI: `.github/workflows/build-nextcloud-ubuntu.yml` and
 (path-filtered pushes, manual dispatch, staggered weekly crons Monday
 04:37 / 04:53 UTC), each with its own security rebuild — plus
 `.github/workflows/check-updates-ubuntu.yml` (NextCloud auto version bump,
-Monday 05:51 UTC). The crons fire from `main`, the default branch.
+Monday 03:51 UTC — ahead of the 04:37 build so the bump lands same-day).
+The crons fire from `main`, the default branch.
 
 ## 🔬 Under the hood — why most images fail here
 

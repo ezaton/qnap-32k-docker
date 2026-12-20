@@ -18,7 +18,10 @@ name: check-updates-ubuntu
 
 on:
   schedule:
-    - cron: '51 5 * * 1'   # weekly, Monday 05:51 UTC
+    - cron: '51 3 * * 1'   # weekly, Monday 03:51 UTC — deliberately BEFORE the
+                           # 04:37 build cron, so a same-day bump is picked up
+                           # by that day's build (GITHUB_TOKEN pushes don't
+                           # trigger workflows, so the build must come after)
   workflow_dispatch:
     inputs:
       version:
